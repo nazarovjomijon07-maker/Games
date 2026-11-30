@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mini GTA 3D</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#f0a060;font-family:Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#wrap{position:fixed;overflow:hidden;background:#f0a060}
+#game{position:absolute;left:0;top:0;display:block}
+.hud{position:fixed;color:#fff;text-shadow:1px 1px 3px #000;pointer-events:none}
+#hp{left:12px;top:12px;width:240px;height:16px;background:rgba(0,0,0,.5);border-radius:8px;overflow:hidden;border:2px solid rgba(0,0,0,.4);box-sizing:border-box}
+#hpfill{height:100%;width:100%;background:linear-gradient(90deg,#b71c1c,#ff5252)}
+#stars{left:12px;top:36px;font-size:20px;letter-spacing:2px;color:#ffd54f}
+#mode{left:12px;top:66px;font-size:13px;font-weight:bold;color:#ffe0b2}
+#weapon{left:12px;top:86px;font-size:13px;font-weight:bold;color:#fff;pointer-events:auto}
+#money{right:12px;top:10px;font-size:24px;font-weight:bold;color:#7cfc7c}
+#clock{right:12px;top:42px;font-size:18px;font-weight:bold}
+#mm{position:fixed;right:12px;top:72px;width:150px;height:150px;border-radius:50%;border:3px solid #fff;background:#111;pointer-events:none}
+#msg{left:0;right:0;top:110px;text-align:center;font-size:22px;font-weight:bold}
+#inv{left:0;right:0;top:146px;text-align:center;font-size:13px;color:#fff;background:rgba(0,0,0,.35);padding:4px 0}
+#prompt{left:0;right:0;bottom:190px;text-align:center;font-size:17px;font-weight:bold;display:none}
+#help{left:8px;bottom:6px;font-size:12px;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;display:none}
+@media (pointer:fine){ #help{display:block} }
+#joy{position:fixed;left:22px;bottom:22px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.45);touch-action:none}
+#knob{position:absolute;left:35px;top:35px;width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.5);pointer-events:none}
+.btn{position:fixed;border-radius:50%;background:rgba(200,40,40,.6);border:2px solid rgba(255,255,255,.55);color:#fff;font-weight:bold;font-size:15px;touch-action:none;-webkit-tap-highlight-color:transparent}
+#fire{right:22px;bottom:28px;width:98px;height:98px}
+#enter{right:135px;bottom:52px;width:82px;height:82px;display:none;background:rgba(40,110,220,.65);font-size:13px}
+#drop{right:22px;bottom:140px;width:150px;height:46px;border-radius:10px;display:none;background:rgba(60,60,60,.8);font-size:13px}
+#quiz{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:78%;max-width:560px;background:rgba(10,25,50,.94);color:#fff;padding:16px;border-radius:12px;display:none;box-sizing:border-box}
+#qtext{font-size:18px;font-weight:bold;margin-bottom:10px}
+.qbtn{display:block;width:100%;margin:6px 0;padding:10px;font-size:16px;background:#1e3a5f;color:#fff;border:none;border-radius:8px;text-align:left}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="game"></canvas>
+<div class="hud" id="hp"><div id="hpfill"></div></div>
+<div class="hud" id="stars"></div>
+<div class="hud" id="mode"></div>
+<div class="hud" id="weapon"></div>
+<div class="hud" id="money"></div>
+<div class="hud" id="clock"></div>
+<canvas id="mm" width="150" height="150"></canvas>
+<div class="hud" id="msg"></div>
+<div class="hud" id="inv"></div>
+<div class="hud" id="prompt"></div>
+<div class="hud" id="help">WASD / стрелкаҳо: ҳаракат · Клик / Space: тир · E: савор/нишастан · Q: силоҳ · 1-4: ҷавоб</div>
+<div id="joy"><div id="knob"></div></div>
+<button class="btn" id="fire">ТИР</button>
+<button class="btn" id="enter">САВОР</button>
+<button class="btn" id="drop">ПАРТОФТАНИ СИЛОҲ</button>
+<div id="quiz"><div id="qtext"></div><div id="qopts"></div></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- КОНСТАНТАҲО ----------
+const TILE = 50, COLS = 72, ROWS = 54, W = COLS*TILE, H = ROWS*TILE, BLK = 6;
+const S = 0.1;       // 1 воҳиди бозӣ = 0.1 воҳиди 3D
+const MS = 0.07;     // барои харитаи хурд
+const IX = 4000, IY = 4000;            // маҳалли синфхона (берун аз шаҳр)
+const SCHOOL = {c0:13, c1:17, r0:13, r1:17};
+const DOOR = {x:775, y:894};           // дари мактаб
+const OUT_DOOR = {x:775, y:925};       // ҷои берун аз дар
+const CAR_COLORS = ['#c0392b','#2980b9','#27ae60','#f1c40f','#8e44ad','#ecf0f1','#e67e22','#2c3e50'];
+const PED_COLORS = ['#e74c3c','#3498db','#f1c40f','#9b59b6','#ecf0f1','#34495e','#16a085'];
+const SKINS = ['#f1c27d','#e0ac69','#c68642','#8d5524','#ffdbac'];
+const HAIRS = ['#2b1d12','#4a3322','#111111','#8a6a3a'];
+const FACADES = ['#d7a86e','#e9c48f','#c98b5a','#f0d9a8','#b9785a','#e0b47e','#a86f4f','#f2e1bd'];
+const SKY = 0xf0a060;
+
+const WEAPONS = {
+  pistol:  {name:'Пистолет', cd:12, speed:12, pellets:1, spread:0.04},
+  smg:     {name:'Автомат',  cd:5,  speed:13, pellets:1, spread:0.12},
+  shotgun: {name:'Дробовик', cd:32, speed:11, pellets:5, spread:0.22}
+};
+const QUESTIONS = [
+  {q:'Пойтахти Тоҷикистон кадом шаҳр аст?', opts:['Хуҷанд','Душанбе','Кӯлоб','Бохтар'], a:'Душанбе'},
+  {q:'2 + 2 × 2 баробар аст ба:', opts:['8','6','4','2'], a:'6'},
+  {q:'Формулаи кимиёии об кадом аст?', opts:['CO2','O2','H2O','NaCl'], a:'H2O'},
+  {q:'Кадом дарё аз Тоҷикистон мегузарад?', opts:['Волга','Нил','Амударё','Миссисипи'], a:'Амударё'},
+  {q:'Як ҳафта чанд рӯз дорад?', opts:['5','6','8','7'], a:'7'},
+  {q:'Бинои машҳури Эйфел дар кадом шаҳр аст?', opts:['Лондон','Париж','Рим','Берлин'], a:'Париж'},
+  {q:'Кадом сайёра ба Офтоб наздиктарин аст?', opts:['Замин','Заҳра','Меркурий','Миррих'], a:'Меркурий'},
+  {q:'Дар соли кабисадор чанд рӯз аст?', opts:['365','364','360','366'], a:'366'},
+  {q:'10 × 7 баробар аст ба:', opts:['60','17','80','70'], a:'70'},
+  {q:'Бузургтарин ҳайвони рӯи замин кадом аст?', opts:['Фил','Жирафа','Кити кабуд','Шер'], a:'Кити кабуд'},
+  {q:'Баландтарин қуллаи Тоҷикистон кадом аст?', opts:['Эверест','Қуллаи Исмоили Сомонӣ','Казбек','Монблан'], a:'Қуллаи Исмоили Сомонӣ'},
+  {q:'15 + 27 баробар аст ба:', opts:['40','41','43','42'], a:'42'}
+];
+const PRIZE_POOL = ['car','house','weapon','clothes','bike','phone','health'];
+const PRIZE_NAMES = {car:'Мошин', house:'Хона', weapon:'Силоҳи нав', clothes:'Либос', bike:'Велосипед', phone:'Телефон', health:'Ҷонбахш'};
+
+const rand = n => Math.floor(Math.random()*n);
+const rnd = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const $ = id => document.getElementById(id);
+function hash(c,r,k=0){ const s = Math.sin(c*127.1 + r*311.7 + k*74.7) * 43758.5453; return s - Math.floor(s); }
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=rand(i+1); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+
+// ---------- СОСТОЯНИЕ ----------
+let inside = false;      // дар мактаб ҳастем?
+let armed = true;        // силоҳ дар даст аст?
+let justExited = 0;
+let frame = 0, score = 0, wanted = 0, lastCrime = 0, msg = '', msgT = 0, firing = false;
+const keys = {};
+const touchInput = {x:0, y:0};
+const inv = {car:0, house:0, clothes:0, bike:0, phone:0};
+let ownedWeapons = ['pistol'], weaponIdx = 0;
+const houses = [];
+let cars = [], npcCars = [], peds = [], police = [], bullets = [];
+let quiz = {state:'idle', sitFrames:0, qList:[], qIdx:0, timer:0};
+
+// ---------- КАРТА ----------
+// 0 роҳ, 1 бино, 2 парк, 3 тротуар, 4 мактаб
+const map = [];
+for (let r=0; r<ROWS; r++){
+  map.push([]);
+  for (let c=0; c<COLS; c++){
+    const m = c%BLK, n = r%BLK;
+    if (m===0 || n===0) map[r].push(0);
+    else if (m===1 || m===5 || n===1 || n===5) map[r].push(3);
+    else map[r].push(Math.random() < 0.75 ? 1 : 2);
+  }
+}
+for (let r=SCHOOL.r0; r<=SCHOOL.r1; r++) for (let c=SCHOOL.c0; c<=SCHOOL.c1; c++) map[r][c] = 4;
+
+// ---------- ИНТЕРЬЕР ----------
+const IWALLS = [[0,0,400,10],[0,0,10,300],[390,0,400,300],[0,290,180,300],[220,290,400,300]];
+const desks = [];
+for (const ry of [90,150,210]) for (const cx of [70,160,250,340]){
+  desks.push({lx:cx, ly:ry, ax:IX+cx, ay:IY+ry});
+}
+const TEACHER_DESK = [180,30,220,46];
+const IRECTS = IWALLS.concat(desks.map(d => [d.lx-16, d.ly-10, d.lx+16, d.ly+10])).concat([TEACHER_DESK]);
+function solidInside(x,y){
+  const lx = x-IX, ly = y-IY;
+  for (const r of IRECTS){
+    if (lx>=r[0] && lx<=r[2] && ly>=r[1] && ly<=r[3]) return true;
+  }
+  return false;
+}
+function solidAt(x,y){
+  if (inside) return solidInside(x,y);
+  const c = Math.floor(x/TILE), r = Math.floor(y/TILE);
+  if (c<0 || r<0 || c>=COLS || r>=ROWS) return true;
+  const t = map[r][c];
+  return t===1 || t===4;
+}
+function blocked(x,y,rad){
+  for (let i=0;i<8;i++){
+    const a = i*Math.PI/4;
+    if (solidAt(x+Math.cos(a)*rad, y+Math.sin(a)*rad)) return true;
+  }
+  return solidAt(x,y);
+}
+function roadPoint(){
+  if (Math.random() < 0.5){
+    const r = BLK*rand(ROWS/BLK);
+    return {x: rnd(60, W-60), y: r*TILE+TILE/2, horiz: true};
+  }
+  const c = BLK*rand(COLS/BLK);
+  return {x: c*TILE+TILE/2, y: rnd(60, H-60), horiz: false};
+}
+function randomDir(p){
+  return p.horiz ? (Math.random()<0.5 ? 0 : Math.PI) : (Math.random()<0.5 ? Math.PI/2 : -Math.PI/2);
+}
+
+// ---------- THREE.JS ----------
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+const fogObj = new THREE.Fog(SKY, 45, 200);
+scene.fog = fogObj;
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 500);
+const wrap = $('wrap');
+let rotated = false;
+function layout(){
+  const portrait = innerHeight > innerWidth;
+  rotated = portrait;
+  const w = portrait ? innerHeight : innerWidth;
+  const h = portrait ? innerWidth : innerHeight;
+  wrap.style.width = w + 'px';
+  wrap.style.height = h + 'px';
+  wrap.style.left = ((innerWidth - w)/2) + 'px';
+  wrap.style.top = ((innerHeight - h)/2) + 'px';
+  wrap.style.transform = portrait ? 'rotate(90deg)' : 'none';
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', layout);
+layout();
+
+scene.add(new THREE.HemisphereLight(0xffd7a8, 0x6b4a32, 1.1));
+const sun = new THREE.DirectionalLight(0xffb36b, 1.7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-45, right:45, top:45, bottom:-45, near:1, far:200});
+scene.add(sun);
+scene.add(sun.target);
+
+const roomLight = new THREE.PointLight(0xfff1d6, 3, 40, 1);
+roomLight.position.set((IX+200)*S, 3.5, (IY+150)*S);
+scene.add(roomLight);
+
+const cityGroup = new THREE.Group();
+const interiorGroup = new THREE.Group();
+scene.add(cityGroup);
+scene.add(interiorGroup);
+
+const boxG = new THREE.BoxGeometry(1,1,1);
+const cylG = new THREE.CylinderGeometry(1,1,1,10);
+const sphG = new THREE.SphereGeometry(1,12,10);
+const coneG = new THREE.ConeGeometry(1,1,6);
+const bulletP = new THREE.MeshBasicMaterial({color:0xffe066});
+const bulletE = new THREE.MeshBasicMaterial({color:0xff5555});
+
+const matCache = {};
+function mat(col){
+  if (!matCache[col]) matCache[col] = new THREE.MeshLambertMaterial({color: col});
+  return matCache[col];
+}
+function box(w,h,d,col,x,y,z,parent){
+  const m = new THREE.Mesh(boxG, mat(col));
+  m.scale.set(w,h,d); m.position.set(x,y,z);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function rectBox(parent, x1,y1,x2,y2, yBase, h, col){
+  const m = new THREE.Mesh(boxG, mat(col));
+  m.scale.set((x2-x1)*S, h, (y2-y1)*S);
+  m.position.set(((x1+x2)/2+IX)*S, yBase + h/2, ((y1+y2)/2+IY)*S);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+// ---------- ЗАМИНИ ШАҲР ----------
+const dummy = new THREE.Object3D();
+const roadList = [], sideList = [], parkList = [], laneList = [], bldList = [];
+for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++){
+  const t = map[r][c];
+  if (t===0){
+    roadList.push([c,r]);
+    if (c%BLK===0 && r%BLK!==0) laneList.push([c,r,'v']);
+    if (r%BLK===0 && c%BLK!==0) laneList.push([c,r,'h']);
+  } else if (t===3) sideList.push([c,r]);
+  else if (t===2) parkList.push([c,r]);
+  else if (t===1) bldList.push([c,r]);
+}
+function instanced(list, col, y, sx, sy, sz){
+  const im = new THREE.InstancedMesh(boxG, mat(col), list.length);
+  im.receiveShadow = true;
+  list.forEach(([c,r], i) => {
+    dummy.position.set(c*5+2.5, y, r*5+2.5);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    im.setMatrixAt(i, dummy.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  cityGroup.add(im);
+}
+instanced(roadList, '#34373d', 0.05, 5, 0.1, 5);
+instanced(sideList, '#d9b98a', 0.07, 5, 0.14, 5);
+instanced(parkList, '#4f9f52', 0.08, 5, 0.16, 5);
+{
+  const im = new THREE.InstancedMesh(boxG, mat('#f2c230'), laneList.length);
+  laneList.forEach(([c,r,d], i) => {
+    dummy.position.set(c*5+2.5, 0.13, r*5+2.5);
+    dummy.scale.set(d==='v' ? 0.2 : 1.6, 0.03, d==='v' ? 1.6 : 0.2);
+    dummy.updateMatrix();
+    im.setMatrixAt(i, dummy.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  cityGroup.add(im);
+}
+
+// биноҳо (гурӯҳбандӣ барои instancing)
+const winCache = {};
+function buildingMat(ci, floors){
+  const key = ci + '_' + floors;
+  if (!winCache[key]){
+    const cv2 = document.createElement('canvas');
+    cv2.width = 128; cv2.height = 128;
+    const g = cv2.getContext('2d');
+    g.fillStyle = FACADES[ci];
+    g.fillRect(0,0,128,128);
+    for (const wx of [14, 74]){
+      g.fillStyle = '#2b3a4a';
+      g.fillRect(wx, 22, 40, 50);
+      g.fillStyle = hash(ci, floors, wx) > 0.6 ? 'rgba(255,220,130,0.95)' : 'rgba(120,170,210,0.4)';
+      g.fillRect(wx+3, 25, 34, 44);
+    }
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    g.fillRect(0,118,128,10);
+    const tex = new THREE.CanvasTexture(cv2);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, floors);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    winCache[key] = new THREE.MeshLambertMaterial({map: tex});
+  }
+  return winCache[key];
+}
+const bldBuckets = {};
+for (const [c,r] of bldList){
+  const floors = 2 + Math.floor(hash(c,r,50)*5);
+  const ci = Math.floor(hash(c,r,40)*FACADES.length);
+  const key = floors*10 + ci;
+  (bldBuckets[key] ||= []).push({c, r, floors, ci});
+}
+for (const key in bldBuckets){
+  const list = bldBuckets[key];
+  const {floors, ci} = list[0];
+  const h = floors*2.4;
+  const im = new THREE.InstancedMesh(boxG, buildingMat(ci, floors), list.length);
+  im.castShadow = true; im.receiveShadow = true;
+  list.forEach((b, i) => {
+    dummy.position.set(b.c*5+2.5, h/2, b.r*5+2.5);
+    dummy.scale.set(5, h, 5);
+    dummy.updateMatrix();
+    im.setMatrixAt(i, dummy.matrix);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  cityGroup.add(im);
+}
+
+// мактаб (3 ошёна) бо нишони «МТМУ №6»
+function makeSignTexture(){
+  const cv2 = document.createElement('canvas');
+  cv2.width = 768; cv2.height = 272;
+  const g = cv2.getContext('2d');
+  g.fillStyle = '#f3e7c9';
+  g.fillRect(0,0,768,272);
+  g.fillStyle = '#1a3c6e';
+  g.font = 'bold 110px Arial';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('МТМУ №6', 384, 92);
+  for (let i=0;i<8;i++){
+    g.fillStyle = '#2b3a4a';
+    g.fillRect(40 + i*88, 170, 60, 60);
+    g.fillStyle = 'rgba(255,220,130,0.9)';
+    g.fillRect(44 + i*88, 174, 52, 52);
+  }
+  const t = new THREE.CanvasTexture(cv2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+{
+  const wallMat = buildingMat(3, 3);
+  const signMat = new THREE.MeshLambertMaterial({map: makeSignTexture()});
+  const roofMat = mat('#7b5e57');
+  const school = new THREE.Mesh(boxG, [wallMat, wallMat, roofMat, wallMat, signMat, wallMat]);
+  school.scale.set(25, 9, 25);
+  school.position.set(77.5, 4.5, 77.5);
+  school.castShadow = true; school.receiveShadow = true;
+  cityGroup.add(school);
+  box(3, 3, 0.4, '#5d3a1a', 77.5, 1.5, 90.25, cityGroup);
+}
+// нури сабз дар пеши дар
+const doorBeam = new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({color:0x2dff6a, transparent:true, opacity:0.6}));
+doorBeam.scale.set(1.5, 8, 1.5);
+doorBeam.position.set(77.5, 4, 93.5);
+doorBeam.visible = false;
+scene.add(doorBeam);
+const doorLight = new THREE.PointLight(0x2dff6a, 0, 25, 1);
+doorLight.position.set(77.5, 2.5, 93);
+scene.add(doorLight);
+
+// дарахтон ва палмаҳо
+function makeTree(x,z){
+  const g = new THREE.Group();
+  const tr = new THREE.Mesh(cylG, mat('#6d4c2b'));
+  tr.scale.set(0.25,1.4,0.25); tr.position.y = 0.7; tr.castShadow = true; g.add(tr);
+  const cr = new THREE.Mesh(sphG, mat('#2e7d32'));
+  cr.scale.setScalar(1.5); cr.position.y = 2.4; cr.castShadow = true; g.add(cr);
+  g.position.set(x,0,z);
+  cityGroup.add(g);
+}
+function makePalm(x,z){
+  const g = new THREE.Group();
+  const tr = new THREE.Mesh(cylG, mat('#7a5a36'));
+  tr.scale.set(0.28,3.6,0.28); tr.position.y = 1.8; tr.castShadow = true; g.add(tr);
+  for (let i=0;i<6;i++){
+    const pivot = new THREE.Group();
+    pivot.position.y = 3.6;
+    pivot.rotation.y = i*Math.PI/3;
+    const f = new THREE.Mesh(coneG, mat(i%2 ? '#2e7d32' : '#43a047'));
+    f.scale.set(0.22, 2.4, 0.22);
+    f.rotation.z = -Math.PI/2 - 0.3;
+    f.position.x = 1.2;
+    f.castShadow = true;
+    pivot.add(f);
+    g.add(pivot);
+  }
+  g.position.set(x,0,z);
+  cityGroup.add(g);
+}
+for (const [c,r] of parkList) if (hash(c,r,30) > 0.5) makeTree(c*5+2.5 + (hash(c,r,31)-0.5)*2, r*5+2.5 + (hash(c,r,32)-0.5)*2);
+for (const [c,r] of sideList) if (hash(c,r,6) > 0.9) makePalm(c*5+2.5, r*5+2.5);
+
+// ---------- МОДЕЛҲО ----------
+function makeCar(col){
+  const g = new THREE.Group();
+  box(3.6,0.7,1.9, col, 0,0.75,0, g);
+  box(2.0,0.6,1.7, '#1f2a36', -0.25,1.35,0, g);
+  for (const [x,z] of [[1.2,0.95],[1.2,-0.95],[-1.2,0.95],[-1.2,-0.95]]){
+    const w = new THREE.Mesh(cylG, mat('#111111'));
+    w.scale.set(0.42,0.35,0.42); w.rotation.x = Math.PI/2;
+    w.position.set(x,0.42,z); w.castShadow = true;
+    g.add(w);
+  }
+  box(0.1,0.18,0.5, '#fff3b0', 1.82,0.85, 0.5, g);
+  box(0.1,0.18,0.5, '#fff3b0', 1.82,0.85,-0.5, g);
+  box(0.1,0.18,0.5, '#e53935', -1.82,0.85, 0.5, g);
+  box(0.1,0.18,0.5, '#e53935', -1.82,0.85,-0.5, g);
+  scene.add(g);
+  return g;
+}
+function makeHuman(shirt, pants, skin, hair){
+  const g = new THREE.Group();
+  box(0.28,0.9,0.28, pants, 0,0.45, 0.17, g);
+  box(0.28,0.9,0.28, pants, 0,0.45,-0.17, g);
+  box(0.7,0.95,0.42, shirt, 0,1.37,0, g);
+  box(0.22,0.85,0.22, shirt, 0,1.35, 0.5, g);
+  box(0.22,0.85,0.22, shirt, 0,1.35,-0.5, g);
+  box(0.4,0.42,0.4, skin, 0,1.96,0, g);
+  box(0.42,0.12,0.42, hair, 0,2.2,0, g);
+  scene.add(g);
+  return g;
+}
+function makePolice(){
+  const g = makeHuman('#1d3f8f', '#0d1b3e', '#f0c8a0', '#2b1d12');
+  box(0.46,0.12,0.46, '#0d1b3e', 0,2.22,0, g);
+  const red = new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({color:'#ff2222'}));
+  red.scale.set(0.3,0.15,0.15); red.position.set(0,2.45,0.2);
+  const blue = new THREE.Mesh(boxG, new THREE.MeshBasicMaterial({color:'#2255ff'}));
+  blue.scale.set(0.3,0.15,0.15); blue.position.set(0,2.45,-0.2);
+  g.add(red, blue);
+  g.userData.red = red; g.userData.blue = blue;
+  return g;
+}
+
+// қаҳрамон
+const player = {x: 6*TILE+TILE/2, y: 6*TILE+TILE/2, ang: 0, hp: 100, car: null, cd: 0, sitting: null};
+player.mesh = makeHuman('#1e3a5f', '#222831', '#f5c890', '#2b1d12');
+box(0.5,0.12,0.12, '#222222', 0.45,1.45,0.2, player.mesh);
+
+// муаллим ва донишҷӯён
+const teacher = {x: IX+200, y: IY+60, ang: 0};
+teacher.mesh = makeHuman('#37474f', '#263238', '#f0c8a0', '#222222');
+interiorGroup.add(teacher.mesh);
+for (let i=0;i<6;i++){
+  const d = desks[(i*2) % desks.length];
+  const st = makeHuman(PED_COLORS[rand(PED_COLORS.length)], '#2c3e50', SKINS[rand(SKINS.length)], HAIRS[rand(HAIRS.length)]);
+  st.position.set(d.ax*S, -0.5, (d.ay+14)*S);
+  st.rotation.y = Math.PI/2;
+  interiorGroup.add(st);
+}
+// ҳуҷраи синфхона
+{
+  for (const r of IWALLS) rectBox(interiorGroup, r[0], r[1], r[2], r[3], 0, 4, '#f5efe0');
+  rectBox(interiorGroup, 10,10,390,290, -0.05, 0.05, '#c9a06a');
+  for (const d of desks){
+    rectBox(interiorGroup, d.lx-16, d.ly-10, d.lx+16, d.ly+10, 1.0, 0.2, '#8d6e4f');
+    rectBox(interiorGroup, d.lx-6, d.ly+8, d.lx+6, d.ly+20, 0.4, 0.5, '#455a64');
+  }
+  rectBox(interiorGroup, TEACHER_DESK[0], TEACHER_DESK[1], TEACHER_DESK[2], TEACHER_DESK[3], 0, 1.0, '#6d4c2b');
+  rectBox(interiorGroup, 150, 10, 250, 14, 1.6, 1.6, '#1b4332');
+}
+
+// ---------- ИНТЕРФЕЙС ----------
+// харитаи хурд
+const mmCanvas = $('mm');
+const mctx = mmCanvas.getContext('2d');
+const mini = document.createElement('canvas');
+mini.width = Math.round(W*MS); mini.height = Math.round(H*MS);
+{
+  const g = mini.getContext('2d');
+  const colors = {0:'#444', 1:'#b9785a', 2:'#3f8a43', 3:'#c9ad82', 4:'#8fb3d9'};
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
+    g.fillStyle = colors[map[r][c]];
+    g.fillRect(c*TILE*MS, r*TILE*MS, TILE*MS+1, TILE*MS+1);
+  }
+}
+
+function showMsg(t, dur=150){ msg = t; msgT = dur; }
+function addWanted(n){ wanted = Math.min(5, wanted+n); lastCrime = frame; }
+
+// ---------- ДАР ИН ЧАЛО ЭЛЕМЕНТҲО ----------
+function addParkedCar(){
+  const p = roadPoint();
+  const col = CAR_COLORS[rand(CAR_COLORS.length)];
+  cars.push({x:p.x, y:p.y, ang:randomDir(p), speed:0, color:col, occupied:false, dead:false, mesh: makeCar(col)});
+}
+function spawnNpc(){
+  const p = roadPoint();
+  const col = CAR_COLORS[rand(CAR_COLORS.length)];
+  npcCars.push({x:p.x, y:p.y, ang:randomDir(p), speed:rnd(1,2.5), color:col, dead:false, mesh: makeCar(col)});
+}
+function spawnPed(){
+  for (let t=0;t<50;t++){
+    const x = rnd(20, W-20), y = rnd(20, H-20);
+    if (!blocked(x,y,6)){
+      const p = {x, y, a: rnd(0,6.283), t: 0, dead: false, color: PED_COLORS[rand(PED_COLORS.length)]};
+      p.mesh = makeHuman(p.color, '#2c3e50', SKINS[rand(SKINS.length)], HAIRS[rand(HAIRS.length)]);
+      peds.push(p);
+      return;
+    }
+  }
+}
+for (let i=0;i<60;i++) addParkedCar();
+for (let i=0;i<20;i++) spawnNpc();
+for (let i=0;i<70;i++) spawnPed();
+
+function removeDead(arr){
+  return arr.filter(e => {
+    if (e.dead){ scene.remove(e.mesh); return false; }
+    return true;
+  });
+}
+
+function spawnCarAtDoor(){
+  const col = CAR_COLORS[rand(CAR_COLORS.length)];
+  cars.push({x: OUT_DOOR.x+30, y: OUT_DOOR.y, ang: 0, speed: 0, color: col, occupied: false, dead: false, mesh: makeCar(col)});
+}
+function spawnHouse(){
+  for (let t=0;t<300;t++){
+    const c = rand(COLS), r = rand(ROWS);
+    if (map[r][c] !== 2) continue;
+    const x = c*TILE+TILE/2, y = r*TILE+TILE/2;
+    if (Math.hypot(x-775, y-775) < 120) continue;
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(boxG, mat('#f5e6c8'));
+    body.scale.set(4, 2.4, 4); body.position.y = 1.2; body.castShadow = true; body.receiveShadow = true;
+    g.add(body);
+    const roof = new THREE.Mesh(coneG, mat('#8b2e2e'));
+    roof.scale.set(3.6, 2, 3.6); roof.position.y = 3.4; roof.rotation.y = Math.PI/4; roof.castShadow = true;
+    g.add(roof);
+    g.position.set(x*S, 0, y*S);
+    cityGroup.add(g);
+    houses.push({x, y});
+    return true;
+  }
+  return false;
+}
+
+// ---------- ВОРИДӢ ----------
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE' && !e.repeat) interact();
+  if (e.code === 'KeyQ' && !e.repeat) cycleWeapon();
+  if (quiz.state === 'ask' && e.code.startsWith('Digit')){
+    const n = parseInt(e.code.slice(5), 10);
+    if (n >= 1 && n <= 4) answer(n-1);
+  }
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+canvas.addEventListener('mousedown', () => { firing = true; });
+addEventListener('mouseup', () => { firing = false; });
+
+function getInput(){
+  let x = 0, y = 0;
+  if (keys.KeyA || keys.ArrowLeft) x -= 1;
+  if (keys.KeyD || keys.ArrowRight) x += 1;
+  if (keys.KeyW || keys.ArrowUp) y += 1;
+  if (keys.KeyS || keys.ArrowDown) y -= 1;
+  x += touchInput.x;
+  y -= touchInput.y;
+  return {x: clamp(x,-1,1), y: clamp(y,-1,1)};
+}
+
+// ҷойистик
+const joy = $('joy');
+const knob = $('knob');
+let joyId = null, jcx = 0, jcy = 0;
+const JR = 55;
+function joyMove(t){
+  let dx = t.clientX - jcx, dy = t.clientY - jcy;
+  const d = Math.hypot(dx,dy);
+  if (d > JR){ dx = dx/d*JR; dy = dy/d*JR; }
+  const lx = rotated ? dy : dx;
+  const ly = rotated ? -dx : dy;
+  knob.style.transform = `translate(${lx}px,${ly}px)`;
+  touchInput.x = lx/JR; touchInput.y = ly/JR;
+}
+joy.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  joyId = t.identifier;
+  const r = joy.getBoundingClientRect();
+  jcx = r.left + r.width/2; jcy = r.top + r.height/2;
+  joyMove(t);
+}, {passive:false});
+joy.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === joyId) joyMove(t);
+}, {passive:false});
+function joyEnd(e){
+  for (const t of e.changedTouches) if (t.identifier === joyId){
+    joyId = null; touchInput.x = 0; touchInput.y = 0;
+    knob.style.transform = 'translate(0px,0px)';
+  }
+}
+joy.addEventListener('touchend', joyEnd);
+joy.addEventListener('touchcancel', joyEnd);
+
+// экрани пурра ва ҳолати уфуқӣ
+addEventListener('touchstart', () => {
+  const el = document.documentElement;
+  Promise.resolve()
+    .then(() => el.requestFullscreen && el.requestFullscreen())
+    .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+    .catch(() => {});
+}, {once: true, passive: true});
+
+// тугмаҳо
+const fireBtn = $('fire');
+const enterBtn = $('enter');
+const dropBtn = $('drop');
+fireBtn.addEventListener('touchstart', e => { e.preventDefault(); firing = true; }, {passive:false});
+fireBtn.addEventListener('touchend', e => { e.preventDefault(); firing = false; }, {passive:false});
+fireBtn.addEventListener('mousedown', () => { firing = true; });
+enterBtn.addEventListener('touchstart', e => { e.preventDefault(); interact(); }, {passive:false});
+enterBtn.addEventListener('click', () => interact());
+dropBtn.addEventListener('touchstart', e => { e.preventDefault(); dropWeapon(); }, {passive:false});
+dropBtn.addEventListener('click', () => dropWeapon());
+$('weapon').addEventListener('click', () => cycleWeapon());
+
+// ---------- МОШИН ----------
+function nearestParkedCar(maxD){
+  let best = null, bd = maxD;
+  for (const c of cars){
+    if (c.occupied) continue;
+    const d = dist(c, player);
+    if (d < bd){ bd = d; best = c; }
+  }
+  return best;
+}
+function exitCar(){
+  const c = player.car;
+  player.car = null; c.occupied = false; c.speed = 0;
+  for (const s of [Math.PI/2, -Math.PI/2]){
+    const x = c.x + Math.cos(c.ang+s)*28, y = c.y + Math.sin(c.ang+s)*28;
+    if (!blocked(x,y,7)){ player.x = x; player.y = y; return; }
+  }
+  player.x = c.x; player.y = c.y;
+}
+function driveCar(car, inp){
+  const accel = inp.y > 0.05 ? 0.12*inp.y : (inp.y < -0.05 ? 0.1*inp.y : 0);
+  car.speed += accel;
+  if (!accel) car.speed *= 0.985;
+  car.speed = clamp(car.speed, -3, 9);
+  car.ang += inp.x * 0.045 * (Math.abs(car.speed)/9) * (car.speed < 0 ? -1 : 1);
+  const nx = car.x + Math.cos(car.ang)*car.speed;
+  const ny = car.y + Math.sin(car.ang)*car.speed;
+  if (blocked(nx, ny, 12)){
+    if (Math.abs(car.speed) > 3) player.hp -= Math.abs(car.speed);
+    car.speed *= -0.3;
+  } else { car.x = nx; car.y = ny; }
+}
+
+// ---------- ТИР ----------
+function fire(x,y,a,owner,speed=12){
+  const m = new THREE.Mesh(sphG, owner==='player' ? bulletP : bulletE);
+  m.scale.setScalar(0.09);
+  scene.add(m);
+  bullets.push({x, y, vx: Math.cos(a)*speed, vy: Math.sin(a)*speed, life: 70, owner, mesh: m});
+}
+function shoot(){
+  const w = WEAPONS[ownedWeapons[weaponIdx]];
+  player.cd = w.cd;
+  for (let k=0; k<w.pellets; k++){
+    const a = player.ang + (k - (w.pellets-1)/2)*w.spread + rnd(-0.02,0.02);
+    fire(player.x, player.y, a, 'player', w.speed);
+  }
+}
+function cycleWeapon(){
+  if (ownedWeapons.length < 2) return;
+  weaponIdx = (weaponIdx + 1) % ownedWeapons.length;
+  showMsg('Силоҳ: ' + WEAPONS[ownedWeapons[weaponIdx]].name, 100);
+}
+
+// ---------- МАКТАБ ----------
+function updateDrop(){
+  dropBtn.style.display = (inside && armed) ? 'block' : 'none';
+}
+function dropWeapon(){
+  if (!inside || !armed) return;
+  armed = false;
+  showMsg('Силоҳ супорида шуд. Дар мактаб силоҳ лозим нест.', 200);
+  updateDrop();
+}
+function enterSchool(){
+  inside = true;
+  player.x = IX+200; player.y = IY+270; player.ang = -Math.PI/2;
+  player.sitting = null; player.cd = 0;
+  quiz = {state:'idle', sitFrames:0, qList:[], qIdx:0, timer:0};
+  hideQuiz();
+  teacher.x = IX+200; teacher.y = IY+60; teacher.ang = Math.PI/2;
+  scene.fog = null;
+  showMsg('Мактабга хуш омадед! Силоҳҳоятонро супоред', 240);
+  updateDrop();
+}
+function exitSchool(){
+  inside = false;
+  player.x = OUT_DOOR.x; player.y = OUT_DOOR.y;
+  player.sitting = null;
+  armed = true;
+  justExited = 120;
+  quiz = {state:'idle', sitFrames:0, qList:[], qIdx:0, timer:0};
+  hideQuiz();
+  scene.fog = fogObj;
+  showMsg('Силоҳҳоятонро гирифтед', 150);
+  updateDrop();
+}
+function nearestDesk(maxD){
+  let best = null, bd = maxD;
+  for (const d of desks){
+    const dd = Math.hypot(player.x - d.ax, player.y - (d.ay+14));
+    if (dd < bd){ bd = dd; best = d; }
+  }
+  return best;
+}
+function sit(d){
+  player.sitting = {x: d.ax, y: d.ay+14};
+  player.x = d.ax; player.y = d.ay+14;
+  player.ang = -Math.PI/2;
+  quiz.sitFrames = 0;
+  showMsg('Шумо нишастед. Омӯзгор меояд...', 150);
+}
+function stand(){
+  const s = player.sitting;
+  player.sitting = null;
+  player.y = s.y + 14;
+  player.ang = Math.PI/2;
+}
+function interact(){
+  if (inside){
+    if (player.sitting){ stand(); return; }
+    const d = nearestDesk(30);
+    if (d) sit(d);
+    return;
+  }
+  if (player.car){ exitCar(); return; }
+  const c = nearestParkedCar(45);
+  if (c){ player.car = c; c.occupied = true; showMsg('Шумо дар мошин нишастед', 100); }
+}
+
+// ---------- САВОЛ ВА ҶОИЗА ----------
+function prepQ(q){ return {q: q.q, opts: shuffle(q.opts.slice()), a: q.a}; }
+function startQuiz(){
+  quiz.qList = shuffle(QUESTIONS.slice()).slice(0,3).map(prepQ);
+  quiz.qIdx = 0;
+}
+function showQuestion(){
+  const q = quiz.qList[quiz.qIdx];
+  $('qtext').textContent = (quiz.qIdx+1) + '/3. ' + q.q;
+  const box = $('qopts');
+  box.innerHTML = '';
+  q.opts.forEach((o,i) => {
+    const b = document.createElement('button');
+    b.className = 'qbtn';
+    b.textContent = (i+1) + '. ' + o;
+    b.onclick = () => answer(i);
+    box.appendChild(b);
+  });
+  $('quiz').style.display = 'block';
+}
+function hideQuiz(){ $('quiz').style.display = 'none'; }
+function awardPrize(){
+  const p = PRIZE_POOL[rand(PRIZE_POOL.length)];
+  if (p === 'car'){
+    inv.car++; spawnCarAtDoor();
+    showMsg('Ҷоиза: Мошин! Он дар назди дари мактаб аст', 220);
+  } else if (p === 'house'){
+    if (spawnHouse()){ inv.house++; showMsg('Ҷоиза: Хона! Хона дар харита нишон дода шуд', 220); }
+    else { inv.clothes++; showMsg('Ҷоиза: Либос', 200); }
+  } else if (p === 'weapon'){
+    const nw = ['smg','shotgun'].find(w => !ownedWeapons.includes(w));
+    if (nw){ ownedWeapons.push(nw); weaponIdx = ownedWeapons.length-1; showMsg('Ҷоиза: Силоҳи нав — ' + WEAPONS[nw].name, 220); }
+    else { inv.clothes++; showMsg('Силоҳҳо пурра ҳастанд. Ҷоиза: Либос', 200); }
+  } else if (p === 'clothes'){
+    inv.clothes++; showMsg('Ҷоиза: Либос (як дона)', 200);
+  } else if (p === 'bike'){
+    inv.bike++; showMsg('Ҷоиза: Велосипед', 200);
+  } else if (p === 'phone'){
+    inv.phone++; showMsg('Ҷоиза: Телефон', 200);
+  } else if (p === 'health'){
+    player.hp = 100; showMsg('Ҷоиза: Ҷонбахш — саломатӣ пурра шуд', 200);
+  }
+}
+function answer(i){
+  if (quiz.state !== 'ask') return;
+  const q = quiz.qList[quiz.qIdx];
+  if (q.opts[i] === q.a){
+    awardPrize();
+  } else {
+    showMsg('Нодуруст! Ҷавоби дуруст: ' + q.a, 220);
+  }
+  quiz.state = 'feedback';
+  quiz.timer = 120;
+  hideQuiz();
+}
+function moveTo(obj, tx, ty, sp){
+  const dx = tx-obj.x, dy = ty-obj.y, d = Math.hypot(dx,dy);
+  if (d <= sp){ obj.x = tx; obj.y = ty; return true; }
+  obj.x += dx/d*sp; obj.y += dy/d*sp;
+  return false;
+}
+function updateQuiz(){
+  const sitting = player.sitting;
+  switch (quiz.state){
+    case 'idle':
+      if (sitting){
+        quiz.sitFrames++;
+        if (quiz.sitFrames > 90) quiz.state = 'walk';
+      }
+      break;
+    case 'walk':
+      if (!sitting){ quiz.state = 'idle'; break; }
+      if (moveTo(teacher, sitting.x+18, sitting.y, 1.4)){
+        quiz.state = 'ask';
+        startQuiz();
+        showQuestion();
+      }
+      break;
+    case 'ask':
+      if (!sitting){ quiz.state = 'back'; hideQuiz(); break; }
+      teacher.ang = Math.atan2(player.y - teacher.y, player.x - teacher.x);
+      break;
+    case 'feedback':
+      quiz.timer--;
+      if (quiz.timer <= 0){
+        quiz.qIdx++;
+        if (quiz.qIdx < 3){
+          quiz.state = 'ask';
+          showQuestion();
+        } else {
+          quiz.state = 'back';
+          showMsg('Санҷиш тамом шуд!', 200);
+        }
+      }
+      break;
+    case 'back':
+      if (moveTo(teacher, IX+200, IY+60, 1.4)){
+        quiz.state = 'idle';
+        quiz.sitFrames = 0;
+      }
+      break;
+  }
+}
+
+// ---------- НАВСОЗӢ ----------
+function updateInside(inp){
+  if (!player.sitting){
+    player.ang += inp.x*0.07;
+    const sp = 2.6*inp.y;
+    if (sp){
+      const nx = player.x + Math.cos(player.ang)*sp;
+      const ny = player.y + Math.sin(player.ang)*sp;
+      if (!blocked(nx, player.y, 7)) player.x = nx;
+      if (!blocked(player.x, ny, 7)) player.y = ny;
+    }
+    const lx = player.x-IX, ly = player.y-IY;
+    if (ly > 292 && lx > 180 && lx < 220){
+      exitSchool();
+      return;
+    }
+  }
+  updateQuiz();
+}
+
+function updateOutside(inp){
+  if (player.car){
+    const c = player.car;
+    driveCar(c, inp);
+    player.x = c.x; player.y = c.y; player.ang = c.ang;
+    if (Math.abs(c.speed) > 3){
+      for (const p of peds){
+        if (!p.dead && dist(p, c) < 22){ p.dead = true; score += 100; addWanted(1); showMsg('Одам зарба хурд!'); }
+      }
+      for (const n of npcCars){
+        if (!n.dead && dist(n, c) < 24){ n.dead = true; c.speed *= 0.4; player.hp -= 8; score += 80; addWanted(1); showMsg('Тасодуф!'); }
+      }
+    }
+  } else {
+    player.ang += inp.x*0.07;
+    const sp = 2.6*inp.y;
+    if (sp){
+      const nx = player.x + Math.cos(player.ang)*sp;
+      const ny = player.y + Math.sin(player.ang)*sp;
+      if (!blocked(nx, player.y, 7)) player.x = nx;
+      if (!blocked(player.x, ny, 7)) player.y = ny;
+    }
+  }
+
+  if ((firing || keys.Space) && player.cd <= 0 && armed) shoot();
+
+  // трафик
+  for (const n of npcCars){
+    if (n.dead) continue;
+    n.x += Math.cos(n.ang)*n.speed;
+    n.y += Math.sin(n.ang)*n.speed;
+    if (n.x < -30) n.x = W+30;
+    if (n.x > W+30) n.x = -30;
+    if (n.y < -30) n.y = H+30;
+    if (n.y > H+30) n.y = -30;
+  }
+  npcCars = removeDead(npcCars);
+  if (npcCars.length < 20 && frame % 400 === 0) spawnNpc();
+
+  // пиёдаҳо
+  for (const p of peds){
+    p.t--;
+    if (p.t <= 0){ p.a = rnd(0,6.283); p.t = 60 + rand(120); }
+    const nx = p.x + Math.cos(p.a)*0.7, ny = p.y + Math.sin(p.a)*0.7;
+    if (blocked(nx, ny, 6)) p.t = 0;
+    else { p.x = nx; p.y = ny; }
+  }
+  peds = removeDead(peds);
+  if (peds.length < 70 && frame % 240 === 0) spawnPed();
+
+  // полис
+  if (wanted === 0){
+    for (const q of police) scene.remove(q.mesh);
+    police = [];
+  } else if (police.length < wanted*2 && frame % 80 === 0){
+    const a = rnd(0,6.283), d = rnd(420, 600);
+    const x = clamp(player.x + Math.cos(a)*d, 30, W-30);
+    const y = clamp(player.y + Math.sin(a)*d, 30, H-30);
+    if (!blocked(x,y,7)) police.push({x, y, a:0, hp:3, shot:0, dead:false, mesh: makePolice()});
+  }
+  for (const p of police){
+    const a = Math.atan2(player.y - p.y, player.x - p.x);
+    p.a = a;
+    const sp = 1.5 + wanted*0.2;
+    const mx = Math.cos(a)*sp, my = Math.sin(a)*sp;
+    if (!blocked(p.x+mx, p.y+my, 7)){ p.x += mx; p.y += my; }
+    else if (!blocked(p.x+mx, p.y, 7)) p.x += mx;
+    else if (!blocked(p.x, p.y+my, 7)) p.y += my;
+
+    const d = Math.hypot(player.x - p.x, player.y - p.y);
+    if (d < 20) player.hp -= 0.3;
+    if (player.car && d < 24 && Math.abs(player.car.speed) > 3){ p.dead = true; score += 150; }
+    if (frame - p.shot > 110 && d < 380){
+      p.shot = frame;
+      fire(p.x, p.y, a + rnd(-0.12,0.12), 'police');
+    }
+  }
+  police = removeDead(police);
+
+  // пулҳо
+  for (const b of bullets){
+    b.x += b.vx; b.y += b.vy; b.life--;
+    if (solidAt(b.x, b.y)){ b.life = 0; continue; }
+    if (b.owner === 'player'){
+      for (const p of peds){
+        if (!p.dead && dist(b,p) < 8){ p.dead = true; score += 50; addWanted(1); b.life = 0; }
+      }
+      for (const q of police){
+        if (!q.dead && dist(b,q) < 12){
+          q.hp--;
+          if (q.hp <= 0){ q.dead = true; score += 150; }
+          b.life = 0;
+        }
+      }
+      for (const n of npcCars){
+        if (!n.dead && dist(b,n) < 14){ n.dead = true; score += 80; addWanted(1); b.life = 0; }
+      }
+    } else if (dist(b, player) < 12){
+      player.hp -= 8;
+      b.life = 0;
+    }
+  }
+  bullets = bullets.filter(b => {
+    if (b.life <= 0){ scene.remove(b.mesh); return false; }
+    return true;
+  });
+  police = removeDead(police);
+
+  // дари мактаб
+  if (justExited === 0 && dist(player, DOOR) < 14){
+    if (player.car){
+      if (msgT <= 0) showMsg('Мошинро дар беруни мактаб гузоред', 120);
+    } else {
+      enterSchool();
+    }
+  }
+
+  // ситорачаҳо
+  if (wanted > 0 && frame - lastCrime > 900){
+    wanted--; lastCrime = frame;
+    if (wanted === 0) showMsg('Полис шуморо гум кард');
+  }
+  if (wanted === 0 && player.hp < 100) player.hp = Math.min(100, player.hp + 0.02);
+}
+
+function update(){
+  frame++;
+  if (msgT > 0) msgT--;
+  if (player.cd > 0) player.cd--;
+  if (justExited > 0) justExited--;
+  const inp = getInput();
+  if (inside) updateInside(inp);
+  else updateOutside(inp);
+  if (player.hp <= 0) die();
+}
+
+function die(){
+  showMsg('Шумо мурдед! Дубора зинда шудед', 200);
+  cars.forEach(c => c.occupied = false);
+  player.car = null;
+  player.x = 6*TILE+TILE/2; player.y = 6*TILE+TILE/2;
+  player.hp = 100;
+  wanted = 0;
+  for (const q of police) scene.remove(q.mesh);
+  police = [];
+  for (const b of bullets) scene.remove(b.mesh);
+  bullets = [];
+  score = Math.max(0, score - 300);
+}
+
+// ---------- ОБЪЕКТҲО ДАР 3D ----------
+function place(obj, x, z, ang){
+  obj.position.set(x*S, 0, z*S);
+  obj.rotation.y = -ang;
+}
+function updateEntities(){
+  const vis = !inside;
+  cityGroup.visible = vis;
+  interiorGroup.visible = !vis;
+  fogObj.near = 45; fogObj.far = 200;
+
+  for (const c of cars){ place(c.mesh, c.x, c.y, c.ang); c.mesh.visible = vis; }
+  for (const n of npcCars){ place(n.mesh, n.x, n.y, n.ang); n.mesh.visible = vis; }
+  for (const p of peds){ place(p.mesh, p.x, p.y, p.a); p.mesh.visible = vis; }
+  const flash = (frame >> 3) & 1;
+  for (const q of police){
+    place(q.mesh, q.x, q.y, q.a);
+    q.mesh.visible = vis;
+    q.mesh.userData.red.visible = !!flash;
+    q.mesh.userData.blue.visible = !flash;
+  }
+  for (const b of bullets){
+    b.mesh.position.set(b.x*S, 0.9, b.y*S);
+    b.mesh.visible = vis;
+  }
+
+  // муаллим
+  place(teacher.mesh, teacher.x, teacher.y, teacher.ang);
+
+  // қаҳрамон
+  if (player.car){
+    player.mesh.visible = false;
+    place(player.car.mesh, player.car.x, player.car.y, player.car.ang);
+  } else {
+    player.mesh.visible = true;
+    place(player.mesh, player.x, player.y, player.ang);
+    if (player.sitting) player.mesh.position.y = -0.55;
+  }
+
+  // нури дар
+  const nearDoor = vis && dist(player, DOOR) < 70;
+  doorBeam.visible = nearDoor;
+  doorLight.intensity = nearDoor ? 3 : 0;
+}
+
+// ---------- КАМЕРА ----------
+const camTarget = new THREE.Vector3();
+const lookAt = new THREE.Vector3();
+function updateCamera(){
+  const px = player.x*S, pz = player.y*S;
+  const hx = Math.cos(player.ang), hz = Math.sin(player.ang);
+  const dd = player.car ? 8 : 5.5;
+  camTarget.set(px - hx*dd, player.car ? 3.8 : 3.0, pz - hz*dd);
+  camera.position.lerp(camTarget, 0.2);
+  lookAt.set(px + hx*2, 1.2, pz + hz*2);
+  camera.lookAt(lookAt);
+  sun.position.set(px - 25, 30, pz - 15);
+  sun.target.position.set(px, 0, pz);
+  sun.target.updateMatrixWorld();
+}
+
+// ---------- HUD ----------
+function updateHUD(){
+  $('hpfill').style.width = Math.max(0, player.hp) + '%';
+  $('stars').textContent = '★'.repeat(wanted) + '☆'.repeat(5 - wanted);
+  $('mode').textContent = inside ? 'Мактаб' : (player.car ? 'Дар мошин' : 'Пиёда');
+  $('weapon').textContent = 'Силоҳ: ' + WEAPONS[ownedWeapons[weaponIdx]].name + (armed ? '' : ' (супорида)');
+  $('money').textContent = '$' + String(Math.floor(score)).padStart(8,'0');
+  const now = new Date();
+  $('clock').textContent = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+  $('msg').textContent = msgT > 0 ? msg : '';
+
+  const parts = [];
+  if (inv.car) parts.push('Мошин: ' + inv.car);
+  if (inv.house) parts.push('Хона: ' + inv.house);
+  if (inv.clothes) parts.push('Либос: ' + inv.clothes);
+  if (inv.bike) parts.push('Велосипед: ' + inv.bike);
+  if (inv.phone) parts.push('Телефон: ' + inv.phone);
+  $('inv').textContent = parts.join('  ·  ');
+  $('inv').style.display = parts.length ? 'block' : 'none';
+
+  let prompt = '', btn = '';
+  if (inside){
+    if (player.sitting){ prompt = 'E — бархостан'; btn = 'БАРХОСТАН'; }
+    else if (nearestDesk(30)){ prompt = 'E — нишастан'; btn = 'НИШАСТАН'; }
+  } else {
+    if (player.car){ btn = 'ФУР'; }
+    else if (nearestParkedCar(45)){ prompt = 'E — савор шудан'; btn = 'САВОР'; }
+    else if (dist(player, DOOR) < 40) prompt = 'Ба мактаб наздик шудед...';
+  }
+  $('prompt').textContent = prompt;
+  $('prompt').style.display = prompt ? 'block' : 'none';
+  enterBtn.style.display = btn ? 'block' : 'none';
+  enterBtn.textContent = btn;
+  updateDrop();
+
+  // харитаи хурд
+  mmCanvas.style.display = inside ? 'none' : 'block';
+  if (!inside){
+    mctx.clearRect(0,0,150,150);
+    mctx.save();
+    mctx.beginPath(); mctx.arc(75,75,72,0,6.283); mctx.clip();
+    mctx.drawImage(mini, 75 - player.x*MS, 75 - player.y*MS);
+    mctx.fillStyle = '#3b82f6';
+    for (const h of houses){
+      mctx.fillRect(75 + (h.x-player.x)*MS - 3, 75 + (h.y-player.y)*MS - 3, 6, 6);
+    }
+    for (const q of police){
+      mctx.fillStyle = '#ff3b3b';
+      mctx.beginPath(); mctx.arc(75 + (q.x-player.x)*MS, 75 + (q.y-player.y)*MS, 3, 0, 6.283); mctx.fill();
+    }
+    mctx.fillStyle = '#4fc3f7';
+    mctx.beginPath(); mctx.arc(75,75,4,0,6.283); mctx.fill();
+    mctx.strokeStyle = '#4fc3f7'; mctx.lineWidth = 2;
+    mctx.beginPath(); mctx.moveTo(75,75); mctx.lineTo(75+Math.cos(player.ang)*10, 75+Math.sin(player.ang)*10); mctx.stroke();
+    mctx.restore();
+  }
+}
+
+// ---------- ЦИКЛ ----------
+function animate(){
+  update();
+  updateEntities();
+  updateCamera();
+  updateHUD();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+showMsg('Хуш омадед! Ба мактаб равед (нури сабз)', 260);
+animate();
+</script>
+</body>
+</html>
